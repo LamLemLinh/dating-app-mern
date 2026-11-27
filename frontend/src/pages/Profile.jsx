@@ -11,7 +11,7 @@ import {
   AlertCircle,
   Trash2,
 } from 'lucide-react';
-import api, { getImageUrl } from '../services/api';
+import api, { getImageUrl, handleImageError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 const Profile = () => {
@@ -171,6 +171,7 @@ const Profile = () => {
             <div className="relative h-80 bg-slate-900">
               <img
                 src={mainPhoto}
+                onError={handleImageError(formData.name || user?.name)}
                 alt={formData.name}
                 className="w-full h-full object-cover"
               />
@@ -242,6 +243,7 @@ const Profile = () => {
                 >
                   <img
                     src={getImageUrl(photoUrl, formData.name)}
+                    onError={handleImageError(formData.name)}
                     alt={`Photo ${idx + 1}`}
                     className="w-full h-full object-cover"
                   />

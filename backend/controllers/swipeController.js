@@ -39,7 +39,9 @@ const createSwipe = async (req, res, next) => {
       return next(new Error('You cannot swipe on yourself'));
     }
 
-    const targetUser = await User.findOne({ _id: targetUserId, isActive: true });
+    const targetObjectId = new mongoose.Types.ObjectId(targetUserId);
+
+    const targetUser = await User.findOne({ _id: targetObjectId, isActive: true });
     if (!targetUser) {
       res.status(404);
       return next(new Error('Target user not found or inactive'));
@@ -47,7 +49,7 @@ const createSwipe = async (req, res, next) => {
 
     const existingSwipe = await Swipe.findOne({
       fromUser: req.user._id,
-      toUser: targetUserId,
+      toUser: targetObjectId,
     });
 
     if (existingSwipe) {
@@ -57,7 +59,7 @@ const createSwipe = async (req, res, next) => {
 
     const swipe = await Swipe.create({
       fromUser: req.user._id,
-      toUser: targetUserId,
+      toUser: targetObjectId,
       action,
     });
 
@@ -66,7 +68,7 @@ const createSwipe = async (req, res, next) => {
 
     if (action === 'like' || action === 'superlike') {
       const reciprocalSwipe = await Swipe.findOne({
-        fromUser: targetUserId,
+        fromUser: targetObjectId,
         toUser: req.user._id,
         action: { $in: ['like', 'superlike'] },
       });
@@ -74,16 +76,16 @@ const createSwipe = async (req, res, next) => {
       if (reciprocalSwipe) {
         isMatch = true;
         match = await Match.findOne({
-          users: { $all: [req.user._id, targetUserId] },
-        }).populate('users', '-password');
+          users: { $all: [req.user._id, targetObjectId] },
+        }).populate('users', 'name age gender city photos bio role interests');
 
         if (!match) {
           const createdMatch = await Match.create({
-            users: [req.user._id, targetUserId],
+            users: [req.user._id, targetObjectId],
           });
           match = await Match.findById(createdMatch._id).populate(
             'users',
-            '-password'
+            'name age gender city photos bio role interests'
           );
         }
       }

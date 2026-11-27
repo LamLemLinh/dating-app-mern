@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl } from '../services/api';
+import { getImageUrl, handleImageError } from '../services/api';
 
 const Navbar = () => {
   const { user, logout, isAdmin } = useAuth();
@@ -74,6 +74,7 @@ const Navbar = () => {
             >
               <img
                 src={getImageUrl(user.photos?.[0], user.name)}
+                onError={handleImageError(user.name)}
                 alt={user.name}
                 className="w-8 h-8 rounded-full object-cover ring-2 ring-white"
               />
@@ -123,6 +124,7 @@ const Navbar = () => {
             <div className="flex items-center gap-2.5">
               <img
                 src={getImageUrl(user.photos?.[0], user.name)}
+                onError={handleImageError(user.name)}
                 alt={user.name}
                 className="w-9 h-9 rounded-full object-cover ring-2 ring-rose-100"
               />

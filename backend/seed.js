@@ -127,15 +127,80 @@ const seedDatabase = async () => {
 
     // Create users individually via User.create so pre('save') hashes passwords
     const createdUsers = [];
+    const userByEmail = {};
     for (const userData of seedUsers) {
       const user = await User.create(userData);
       createdUsers.push(user);
+      userByEmail[user.email] = user;
     }
+
+    const vip1 = userByEmail['vip1@gmail.com'];
+    const vip2 = userByEmail['vip2@gmail.com'];
+    const user1 = userByEmail['user1@gmail.com'];
+    const user2 = userByEmail['user2@gmail.com'];
+    const user3 = userByEmail['user3@gmail.com'];
+    const user4 = userByEmail['user4@gmail.com'];
+
+    // Seed pre-existing likes so liking back immediately triggers "It's a Match!"
+    // vip2, user1, user2 already liked vip1 & user3
+    // Also mutual likes between vip1 and user4 for the pre-seeded match
+    const sampleSwipes = [
+      { fromUser: vip2._id, toUser: vip1._id, action: 'superlike' },
+      { fromUser: user1._id, toUser: vip1._id, action: 'like' },
+      { fromUser: user2._id, toUser: vip1._id, action: 'like' },
+
+      { fromUser: vip2._id, toUser: user3._id, action: 'like' },
+      { fromUser: user1._id, toUser: user3._id, action: 'like' },
+      { fromUser: user2._id, toUser: user3._id, action: 'like' },
+
+      // Extra incoming like for vip2 so vip2 also sees incoming likes & instant match
+      { fromUser: user1._id, toUser: vip2._id, action: 'like' },
+
+      // Mutual likes for pre-seeded match between vip1 and user4
+      { fromUser: vip1._id, toUser: user4._id, action: 'like' },
+      { fromUser: user4._id, toUser: vip1._id, action: 'like' },
+    ];
+
+    await Swipe.insertMany(sampleSwipes);
+
+    // Pre-seeded Match & sample Messages between vip1 and user4
+    const sampleMatch = await Match.create({
+      users: [vip1._id, user4._id],
+      matchedAt: new Date(Date.now() - 1000 * 60 * 45),
+    });
+
+    const sampleMessages = [
+      {
+        matchId: sampleMatch._id,
+        sender: user4._id,
+        content: 'Chào Minh Anh! Rất vui được Match với bạn trên SparkMatch 😊',
+        createdAt: new Date(Date.now() - 1000 * 60 * 40),
+        updatedAt: new Date(Date.now() - 1000 * 60 * 40),
+      },
+      {
+        matchId: sampleMatch._id,
+        sender: vip1._id,
+        content: 'Chào Tuấn Kiệt nha! Mình thấy bạn thích chơi guitar và xem phim sci-fi à?',
+        createdAt: new Date(Date.now() - 1000 * 60 * 35),
+        updatedAt: new Date(Date.now() - 1000 * 60 * 35),
+      },
+      {
+        matchId: sampleMatch._id,
+        sender: user4._id,
+        content: 'Đúng rồi! Cuối tuần này bạn có rảnh đi cà phê acoustic ở quận 1 không?',
+        createdAt: new Date(Date.now() - 1000 * 60 * 25),
+        updatedAt: new Date(Date.now() - 1000 * 60 * 25),
+      },
+    ];
+
+    await Message.insertMany(sampleMessages);
 
     console.log(`Seeded ${createdUsers.length} users successfully:`);
     createdUsers.forEach((u) => {
       console.log(`  - [${u.role.toUpperCase()}] ${u.email} (password: 123456) | ${u.name}, ${u.age}, ${u.city}`);
     });
+    console.log(`Seeded ${sampleSwipes.length} sample swipes (instant match ready for vip1, user3, vip2).`);
+    console.log(`Seeded 1 sample match & ${sampleMessages.length} messages between vip1@gmail.com and user4@gmail.com.`);
 
     await mongoose.connection.close();
     console.log('MongoDB connection closed.');

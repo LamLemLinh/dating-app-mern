@@ -13,7 +13,7 @@ import {
   Sparkles,
   CheckCircle2,
 } from 'lucide-react';
-import api, { getImageUrl } from '../services/api';
+import api, { getImageUrl, handleImageError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 const formatTime = (dateStr) => {
@@ -23,6 +23,21 @@ const formatTime = (dateStr) => {
     hour: '2-digit',
     minute: '2-digit',
   });
+};
+
+const getPartner = (match, currentUserId) => {
+  if (!match) return null;
+  if (match.otherUser && String(match.otherUser._id) !== String(currentUserId)) {
+    return match.otherUser;
+  }
+  if (Array.isArray(match.users)) {
+    return (
+      match.users.find(
+        (u) => u && String(u._id || u) !== String(currentUserId)
+      ) || null
+    );
+  }
+  return null;
 };
 
 const BLUR_PLACEHOLDERS = [
@@ -54,13 +69,18 @@ const MatchesChat = () => {
   const messagesEndRef = useRef(null);
   const prevMsgCountRef = useRef(0);
 
-  const fetchMatches = useCallback(async () => {
+  const fetchMatches = useCallback(async (preferredMatchId = null) => {
+    setLoadingMatches(true);
     try {
       const { data } = await api.get('/matches');
-      setMatches(data);
+      const normalized = Array.isArray(data) ? data : [];
+      setMatches(normalized);
       setSelectedMatchId((prev) => {
-        if (prev && data.some((m) => m._id === prev)) return prev;
-        return data[0]?._id || null;
+        if (preferredMatchId && normalized.some((m) => m._id === preferredMatchId)) {
+          return preferredMatchId;
+        }
+        if (prev && normalized.some((m) => m._id === prev)) return prev;
+        return normalized[0]?._id || null;
       });
     } catch (err) {
       console.error('Failed to fetch matches:', err);
@@ -74,7 +94,7 @@ const MatchesChat = () => {
     setLoadingLikes(true);
     try {
       const { data } = await api.get('/swipes/who-liked-me');
-      setWhoLikedMe(data);
+      setWhoLikedMe(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch who liked me:', err);
     } finally {
@@ -83,11 +103,11 @@ const MatchesChat = () => {
   }, [isPremium]);
 
   useEffect(() => {
-    fetchMatches();
+    fetchMatches(location.state?.matchId || null);
     if (isPremium) {
       fetchWhoLikedMe();
     }
-  }, [fetchMatches, fetchWhoLikedMe, isPremium]);
+  }, [fetchMatches, fetchWhoLikedMe, isPremium, location.key, location.state?.matchId]);
 
   const fetchMessages = useCallback(async (matchId, silent = false) => {
     if (!matchId) return;
@@ -128,6 +148,7 @@ const MatchesChat = () => {
   }, [messages]);
 
   const selectedMatch = matches.find((m) => m._id === selectedMatchId) || null;
+  const selectedPartner = getPartner(selectedMatch, user?._id);
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
@@ -196,7 +217,10 @@ const MatchesChat = () => {
           <div className="p-3 bg-white border-b border-rose-100 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab('matches')}
+              onClick={() => {
+                setActiveTab('matches');
+                fetchMatches(selectedMatchId);
+              }}
               className={`py-2.5 px-3 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === 'matches'
                   ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md shadow-rose-200'
@@ -246,7 +270,7 @@ const MatchesChat = () => {
                 </div>
               ) : (
                 matches.map((match) => {
-                  const partner = match.otherUser;
+                  const partner = getPartner(match, user?._id);
                   if (!partner) return null;
                   const isSelected = match._id === selectedMatchId;
 
@@ -264,6 +288,7 @@ const MatchesChat = () => {
                       <div className="relative shrink-0">
                         <img
                           src={getImageUrl(partner.photos?.[0], partner.name)}
+                          onError={handleImageError(partner.name)}
                           alt={partner.name}
                           className="w-12 h-12 rounded-full object-cover ring-2 ring-white shadow-xs"
                         />
@@ -361,6 +386,7 @@ const MatchesChat = () => {
                     >
                       <img
                         src={getImageUrl(admirer.photos?.[0], admirer.name)}
+                        onError={handleImageError(admirer.name)}
                         alt={admirer.name}
                         className="w-14 h-14 rounded-2xl object-cover shrink-0"
                       />
@@ -420,7 +446,7 @@ const MatchesChat = () => {
             selectedMatchId ? 'flex' : 'hidden md:flex'
           }`}
         >
-          {!selectedMatch || !selectedMatch.otherUser ? (
+          {!selectedMatch || !selectedPartner ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-white to-rose-50/40">
               <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-rose-500 to-pink-500 text-white flex items-center justify-center shadow-lg shadow-rose-200 mb-4 animate-float-slow">
                 <MessageCircle className="w-10 h-10" />
@@ -447,21 +473,22 @@ const MatchesChat = () => {
 
                   <img
                     src={getImageUrl(
-                      selectedMatch.otherUser.photos?.[0],
-                      selectedMatch.otherUser.name
+                      selectedPartner.photos?.[0],
+                      selectedPartner.name
                     )}
-                    alt={selectedMatch.otherUser.name}
+                    onError={handleImageError(selectedPartner.name)}
+                    alt={selectedPartner.name}
                     className="w-11 h-11 rounded-full object-cover ring-2 ring-rose-100"
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h3 className="font-extrabold text-slate-800 truncate">
-                        {selectedMatch.otherUser.name}
-                        {selectedMatch.otherUser.age
-                          ? `, ${selectedMatch.otherUser.age}`
+                        {selectedPartner.name}
+                        {selectedPartner.age
+                          ? `, ${selectedPartner.age}`
                           : ''}
                       </h3>
-                      {selectedMatch.otherUser.role === 'premium' && (
+                      {selectedPartner.role === 'premium' && (
                         <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">
                           <Crown className="w-2.5 h-2.5" /> VIP
                         </span>
@@ -469,7 +496,7 @@ const MatchesChat = () => {
                     </div>
                     <p className="text-xs text-slate-500 flex items-center gap-1">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-                      {selectedMatch.otherUser.city || 'Đã kết nối Match'}
+                      {selectedPartner.city || 'Đã kết nối Match'}
                     </p>
                   </div>
                 </div>
@@ -489,14 +516,15 @@ const MatchesChat = () => {
                   <div className="py-14 text-center">
                     <img
                       src={getImageUrl(
-                        selectedMatch.otherUser.photos?.[0],
-                        selectedMatch.otherUser.name
+                        selectedPartner.photos?.[0],
+                        selectedPartner.name
                       )}
-                      alt={selectedMatch.otherUser.name}
+                      onError={handleImageError(selectedPartner.name)}
+                      alt={selectedPartner.name}
                       className="w-20 h-20 mx-auto rounded-full object-cover ring-4 ring-rose-100 shadow-md mb-3"
                     />
                     <p className="font-bold text-slate-700">
-                      Bạn đã Match với {selectedMatch.otherUser.name}!
+                      Bạn đã Match với {selectedPartner.name}!
                     </p>
                     <p className="text-xs text-slate-500 mt-1">
                       Hãy phá băng bằng một lời chào thật dễ thương nhé.
@@ -506,7 +534,7 @@ const MatchesChat = () => {
                   messages.map((msg) => {
                     const senderId =
                       typeof msg.sender === 'object' ? msg.sender._id : msg.sender;
-                    const isMine = senderId === user?._id;
+                    const isMine = String(senderId) === String(user?._id);
 
                     return (
                       <div
@@ -518,9 +546,10 @@ const MatchesChat = () => {
                         {!isMine && (
                           <img
                             src={getImageUrl(
-                              selectedMatch.otherUser.photos?.[0],
-                              selectedMatch.otherUser.name
+                              selectedPartner.photos?.[0],
+                              selectedPartner.name
                             )}
+                            onError={handleImageError(selectedPartner.name)}
                             alt="Partner"
                             className="w-7 h-7 rounded-full object-cover shrink-0 mb-1"
                           />
@@ -559,7 +588,7 @@ const MatchesChat = () => {
                   type="text"
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
-                  placeholder={`Nhắn tin cho ${selectedMatch.otherUser.name}...`}
+                  placeholder={`Nhắn tin cho ${selectedPartner.name}...`}
                   className="flex-1 px-4 py-3 rounded-full border border-slate-200 bg-slate-50/80 focus:bg-white focus:border-rose-400 focus:ring-4 focus:ring-rose-100 outline-none text-sm transition-all"
                 />
                 <button

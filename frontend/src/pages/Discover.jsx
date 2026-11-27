@@ -18,7 +18,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
-import api, { getImageUrl } from '../services/api';
+import api, { getImageUrl, handleImageError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 const REPORT_REASONS = [
@@ -442,6 +442,7 @@ const Discover = () => {
               {/* Profile Photo */}
               <img
                 src={getImageUrl(photos[photoIdx], currentProfile.name)}
+                onError={handleImageError(currentProfile.name)}
                 alt={currentProfile.name}
                 className="w-full h-full object-cover select-none"
               />
@@ -641,6 +642,7 @@ const Discover = () => {
               <div className="my-7 flex items-center justify-center">
                 <img
                   src={getImageUrl(user?.photos?.[0], user?.name)}
+                  onError={handleImageError(user?.name)}
                   alt={user?.name}
                   className="w-24 h-24 rounded-full object-cover ring-4 ring-rose-100 shadow-lg -mr-3"
                 />
@@ -652,6 +654,7 @@ const Discover = () => {
                     matchModal.partner.photos?.[0],
                     matchModal.partner.name
                   )}
+                  onError={handleImageError(matchModal.partner.name)}
                   alt={matchModal.partner.name}
                   className="w-24 h-24 rounded-full object-cover ring-4 ring-pink-100 shadow-lg -ml-3"
                 />

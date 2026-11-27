@@ -13,7 +13,7 @@ import {
   ArrowDownCircle,
   AlertCircle,
 } from 'lucide-react';
-import api, { getImageUrl } from '../services/api';
+import api, { getImageUrl, handleImageError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 const AdminDashboard = () => {
@@ -297,6 +297,7 @@ const AdminDashboard = () => {
                         <div className="flex items-center gap-3">
                           <img
                             src={getImageUrl(u.photos?.[0], u.name)}
+                            onError={handleImageError(u.name)}
                             alt={u.name}
                             className="w-10 h-10 rounded-full object-cover ring-2 ring-rose-100 shrink-0"
                           />

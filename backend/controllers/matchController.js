@@ -7,13 +7,13 @@ const Message = require('../models/Message');
 const getMatches = async (req, res, next) => {
   try {
     const matches = await Match.find({ users: req.user._id })
-      .populate('users', '-password')
+      .populate('users', 'name age gender city photos bio role interests')
       .sort({ matchedAt: -1 });
 
     const matchesWithDetails = await Promise.all(
       matches.map(async (match) => {
         const otherUser = match.users.find(
-          (user) => user._id.toString() !== req.user._id.toString()
+          (u) => u && String(u._id) !== String(req.user._id)
         );
 
         const lastMessage = await Message.findOne({ matchId: match._id })
@@ -30,7 +30,7 @@ const getMatches = async (req, res, next) => {
       })
     );
 
-    res.json(matchesWithDetails);
+    res.json(matchesWithDetails.filter((m) => m.otherUser !== null));
   } catch (error) {
     next(error);
   }
