@@ -64,10 +64,12 @@ const MatchesChat = () => {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [isBotTyping, setIsBotTyping] = useState(false);
   const [actionMsg, setActionMsg] = useState('');
 
   const messagesEndRef = useRef(null);
   const prevMsgCountRef = useRef(0);
+  const typingTimerRef = useRef(null);
 
   const fetchMatches = useCallback(async (preferredMatchId = null) => {
     setLoadingMatches(true);
@@ -124,6 +126,12 @@ const MatchesChat = () => {
 
   // Load & poll messages every 3 seconds
   useEffect(() => {
+    setIsBotTyping(false);
+    if (typingTimerRef.current) {
+      clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+
     if (!selectedMatchId) {
       setMessages([]);
       return;
@@ -136,16 +144,22 @@ const MatchesChat = () => {
       fetchMessages(selectedMatchId, true);
     }, 3000);
 
-    return () => clearInterval(intervalId);
+    return () => {
+      clearInterval(intervalId);
+      if (typingTimerRef.current) {
+        clearTimeout(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+    };
   }, [selectedMatchId, fetchMessages]);
 
-  // Auto-scroll when new messages arrive
+  // Auto-scroll when new messages arrive or bot starts typing
   useEffect(() => {
-    if (messages.length > prevMsgCountRef.current) {
+    if (messages.length > prevMsgCountRef.current || isBotTyping) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
     prevMsgCountRef.current = messages.length;
-  }, [messages]);
+  }, [messages, isBotTyping]);
 
   const selectedMatch = matches.find((m) => m._id === selectedMatchId) || null;
   const selectedPartner = getPartner(selectedMatch, user?._id);
@@ -154,10 +168,11 @@ const MatchesChat = () => {
     e.preventDefault();
     if (!selectedMatchId || !newMessage.trim() || sending) return;
 
+    const currentMatchId = selectedMatchId;
     const content = newMessage.trim();
     setSending(true);
     try {
-      const { data } = await api.post(`/messages/${selectedMatchId}`, {
+      const { data } = await api.post(`/messages/${currentMatchId}`, {
         content,
       });
       setMessages((prev) => [...prev, data]);
@@ -165,9 +180,38 @@ const MatchesChat = () => {
       // Update lastMessage preview in match list
       setMatches((prev) =>
         prev.map((m) =>
-          m._id === selectedMatchId ? { ...m, lastMessage: data } : m
+          m._id === currentMatchId ? { ...m, lastMessage: data } : m
         )
       );
+
+      // Show natural 1.5s "Đang nhập..." indicator when partner will auto-reply
+      if (data.willAutoReply || selectedPartner?.isBot) {
+        setIsBotTyping(true);
+        if (typingTimerRef.current) {
+          clearTimeout(typingTimerRef.current);
+        }
+        typingTimerRef.current = setTimeout(async () => {
+          try {
+            const { data: latestMsgs } = await api.get(
+              `/messages/${currentMatchId}`
+            );
+            setMessages(latestMsgs);
+            const newest = latestMsgs[latestMsgs.length - 1];
+            if (newest) {
+              setMatches((prev) =>
+                prev.map((m) =>
+                  m._id === currentMatchId ? { ...m, lastMessage: newest } : m
+                )
+              );
+            }
+          } catch (pollErr) {
+            console.error('Failed to fetch AI reply:', pollErr);
+          } finally {
+            setIsBotTyping(false);
+            typingTimerRef.current = null;
+          }
+        }, 1700);
+      }
     } catch (err) {
       console.error('Send message failed:', err);
     } finally {
@@ -292,6 +336,12 @@ const MatchesChat = () => {
                           alt={partner.name}
                           className="w-12 h-12 rounded-full object-cover ring-2 ring-white shadow-xs"
                         />
+                        {partner.isBot && (
+                          <span
+                            title="AI Demo Online"
+                            className="absolute top-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"
+                          />
+                        )}
                         {partner.role === 'premium' && (
                           <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-400 text-white flex items-center justify-center ring-2 ring-white">
                             <Crown className="w-2.5 h-2.5" />
@@ -301,9 +351,16 @@ const MatchesChat = () => {
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="font-bold text-sm text-slate-800 truncate">
-                            {partner.name}
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="font-bold text-sm text-slate-800 truncate">
+                              {partner.name}
+                            </p>
+                            {partner.isBot && (
+                              <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                AI Demo
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[11px] text-slate-400 shrink-0">
                             {formatTime(
                               match.lastMessage?.createdAt || match.matchedAt
@@ -481,7 +538,7 @@ const MatchesChat = () => {
                     className="w-11 h-11 rounded-full object-cover ring-2 ring-rose-100"
                   />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-extrabold text-slate-800 truncate">
                         {selectedPartner.name}
                         {selectedPartner.age
@@ -493,10 +550,24 @@ const MatchesChat = () => {
                           <Crown className="w-2.5 h-2.5" /> VIP
                         </span>
                       )}
+                      {selectedPartner.isBot && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          AI Demo
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs text-slate-500 flex items-center gap-1">
+                    <p className="text-xs text-slate-500 flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-                      {selectedPartner.city || 'Đã kết nối Match'}
+                      {isBotTyping ? (
+                        <span className="text-rose-500 font-semibold italic">
+                          Đang nhập...
+                        </span>
+                      ) : (
+                        <span>
+                          {selectedPartner.city || 'Đã kết nối Match'} · Đang hoạt động
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -576,6 +647,31 @@ const MatchesChat = () => {
                     );
                   })
                 )}
+
+                {isBotTyping && (
+                  <div className="flex items-end gap-2 justify-start animate-pop-in">
+                    <img
+                      src={getImageUrl(
+                        selectedPartner.photos?.[0],
+                        selectedPartner.name
+                      )}
+                      onError={handleImageError(selectedPartner.name)}
+                      alt={selectedPartner.name}
+                      className="w-7 h-7 rounded-full object-cover shrink-0 mb-1"
+                    />
+                    <div className="px-4 py-2.5 rounded-2xl rounded-bl-sm bg-white border border-rose-100 shadow-xs flex items-center gap-2">
+                      <span className="text-xs font-medium text-slate-500 italic">
+                        Đang nhập...
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-bounce [animation-delay:0ms]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-bounce [animation-delay:150ms]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-bounce [animation-delay:300ms]" />
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <div ref={messagesEndRef} />
               </div>
 

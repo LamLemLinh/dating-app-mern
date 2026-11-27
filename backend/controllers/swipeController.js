@@ -77,7 +77,7 @@ const createSwipe = async (req, res, next) => {
         isMatch = true;
         match = await Match.findOne({
           users: { $all: [req.user._id, targetObjectId] },
-        }).populate('users', 'name age gender city photos bio role interests');
+        }).populate('users', 'name age gender city photos bio role interests isBot');
 
         if (!match) {
           const createdMatch = await Match.create({
@@ -85,7 +85,7 @@ const createSwipe = async (req, res, next) => {
           });
           match = await Match.findById(createdMatch._id).populate(
             'users',
-            'name age gender city photos bio role interests'
+            'name age gender city photos bio role interests isBot'
           );
         }
       }

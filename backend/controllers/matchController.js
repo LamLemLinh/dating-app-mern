@@ -7,7 +7,7 @@ const Message = require('../models/Message');
 const getMatches = async (req, res, next) => {
   try {
     const matches = await Match.find({ users: req.user._id })
-      .populate('users', 'name age gender city photos bio role interests')
+      .populate('users', 'name age gender city photos bio role interests isBot')
       .sort({ matchedAt: -1 });
 
     const matchesWithDetails = await Promise.all(
