@@ -2,6 +2,8 @@
 
 Ứng dụng web hẹn hò và kết nối trực tuyến xây dựng theo kiến trúc **MERN Stack** (MongoDB, Express.js, React, Node.js), hỗ trợ quẹt thẻ hồ sơ, ghép đôi tự động, nhắn tin thời gian gần thực, phân quyền gói tài khoản **Standard / Premium VIP** và trang quản trị **Admin Dashboard**.
 
+- **GitHub Repository:** https://github.com/LamLemLinh/dating-app-mern
+
 ---
 
 ## Tính năng nổi bật
@@ -140,9 +142,12 @@ Sau khi chạy `npm run seed` trong `backend/`, hệ thống có sẵn **7 tài 
 - **Node.js** >= 18 (khuyến nghị Node 20+)
 - **MongoDB** chạy ở `127.0.0.1:27017` *(hoặc dùng script `npm run mongo` có sẵn trong `backend/` nếu máy chưa cài MongoDB)*
 
-### Bước 1: Cài đặt thư viện
+### Bước 1: Clone dự án & Cài đặt thư viện
 
 ```bash
+git clone https://github.com/LamLemLinh/dating-app-mern.git
+cd dating-app-mern
+
 # Cài đặt Backend
 cd backend
 npm install
